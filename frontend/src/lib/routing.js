@@ -35,7 +35,12 @@ function offsetPoint(p, bearing, distMi) {
 async function osrm(points, alternatives = 0) {
   const coords = points.map((p) => `${p.lon},${p.lat}`).join(";");
   const url = `${OSRM}/${coords}?alternatives=${alternatives}&overview=full&geometries=geojson&steps=false`;
-  const res = await fetch(url);
+  let res;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    res = await fetch(url);
+    if (res.ok || ![429, 500, 502, 503].includes(res.status)) break;
+    await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+  }
   if (!res.ok) throw new Error(`Routing service error (${res.status}). Please try again.`);
   const data = await res.json();
   if (data.code !== "Ok" || !data.routes?.length) throw new Error("No route found between those places.");

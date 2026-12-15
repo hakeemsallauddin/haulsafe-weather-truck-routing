@@ -42,7 +42,12 @@ async function fetchChunk(points, start, end) {
     start_date: start,
     end_date: end,
   });
-  const res = await fetch(`${API}?${params}`);
+  let res;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    res = await fetch(`${API}?${params}`);
+    if (res.ok || ![429, 500, 502, 503].includes(res.status)) break;
+    await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+  }
   if (!res.ok) throw new Error(`Weather service error (${res.status})`);
   const data = await res.json();
   const locations = Array.isArray(data) ? data : [data];
