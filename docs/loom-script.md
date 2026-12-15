@@ -64,10 +64,13 @@ first, travel time only as the last tie-breaker."
 - Frontend: React + Leaflet, custom canvas heat layer, one Django service
   serves API + built frontend via Docker.
 
-## 6:30–7:30 — Decisions, limitations, close
-- Car-profile routing (OSRM) vs truck restrictions — interface is ready
-  to swap in a truck router; ETA assumes uniform speed; forecast horizon
-  4 days. Honest limitations, listed in README.
+## 6:30–7:30 — Future scope + close
+- Future features: truck-specific routing profile (bridge heights, weight
+  limits, hazmat restrictions) swapped in behind the same interface;
+  live traffic + rest-stop/break planning along the route; push alerts
+  when forecast risk on a planned route worsens before departure;
+  multi-stop trips and fleet view for dispatchers; saved trips with
+  driver sharing links.
 - "Priorities were correctness of the risk logic and a smooth map, per
   the evaluation weights. Thanks for reviewing — happy to go deeper on
   any part."
