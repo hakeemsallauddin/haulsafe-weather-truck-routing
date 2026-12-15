@@ -5,6 +5,7 @@
  * ranking, heatmap levels and the departure scan.
  */
 const API = "https://api.open-meteo.com/v1/forecast";
+const cellCache = new Map();
 
 function nearestIndex(times, when) {
   let lo = 0, hi = times.length - 1;
@@ -70,7 +71,7 @@ export async function fetchWeather(prepared) {
   // at 10-mile sampling this cuts weather requests by more than half.
   const unique = new Map();
   const indexOf = points.map((p) => {
-    const key = `${p.lat.toFixed(2)},${p.lon.toFixed(2)}`;
+    const key = `${(Math.round(p.lat/0.08)*0.08).toFixed(2)},${(Math.round(p.lon/0.08)*0.08).toFixed(2)}`;
     if (!unique.has(key)) unique.set(key, unique.size);
     return unique.get(key);
   });
@@ -78,20 +79,24 @@ export async function fetchWeather(prepared) {
     const [lat, lon] = key.split(",").map(Number);
     return { lat, lon };
   });
+  // Per-cell cache: switching interval/load reuses weather already fetched
+  // for the same forecast cells instead of re-hitting the free API.
+  const cacheKey = (p) => `${p.lat},${p.lon}|${start}|${end}`;
+  const missing = uniquePoints.filter((p) => !cellCache.has(cacheKey(p)));
   const chunks = [];
-  for (let i = 0; i < uniquePoints.length; i += 100) chunks.push(uniquePoints.slice(i, i + 100));
+  for (let i = 0; i < missing.length; i += 100) chunks.push(missing.slice(i, i + 100));
   // Two at a time: parallel bursts trip the free API's rate limit (429).
-  const locations = [];
   for (let i = 0; i < chunks.length; i += 2) {
     const batch = await Promise.all(chunks.slice(i, i + 2).map((c) => fetchChunk(c, start, end)));
-    locations.push(...batch.flat());
+    const flat = batch.flat();
+    const chunkPoints = chunks.slice(i, i + 2).flat();
+    if (flat.length !== chunkPoints.length) throw new Error("Weather service returned unexpected data");
+    flat.forEach((loc, j) => cellCache.set(cacheKey(chunkPoints[j]), {
+      times: loc.hourly.time.map((t) => new Date(`${t}Z`).getTime()),
+      hourly: loc.hourly,
+    }));
   }
-  if (locations.length !== uniquePoints.length) throw new Error("Weather service returned unexpected data");
-
-  const uniqueSeries = locations.map((loc) => ({
-    times: loc.hourly.time.map((t) => new Date(`${t}Z`).getTime()),
-    hourly: loc.hourly,
-  }));
+  const uniqueSeries = uniquePoints.map((p) => cellCache.get(cacheKey(p)));
   const series = indexOf.map((i) => uniqueSeries[i]);
 
   const checkpoints = prepared.checkpoints.map((cp, i) => {

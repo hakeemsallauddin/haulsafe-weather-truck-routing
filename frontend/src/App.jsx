@@ -63,7 +63,11 @@ export default function App() {
           body: JSON.stringify({ origin: o, destination: d,
             departure: new Date(departure).toISOString(), interval_mi: intervalMi, routes }),
         });
-        if (prepRes.ok) weather = await fetchWeather(await prepRes.json());
+        if (prepRes.ok) {
+          const prepared = await prepRes.json();
+          try { weather = await fetchWeather(prepared); }
+          catch { await new Promise((r) => setTimeout(r, 3000)); weather = await fetchWeather(prepared); }
+        }
         if (weather) weatherCache.current.set(weatherKey, weather);
         }
       } catch { weather = null; } // Django fetches weather itself as fallback

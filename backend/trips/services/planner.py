@@ -89,18 +89,18 @@ def _corridor_grid(routes_geometry) -> list[tuple[float, float]]:
     for geometry in routes_geometry:
         cum = cumulative_miles(geometry)
         total = cum[-1]
-        step = max(18.0, total / 28)
+        step = max(30.0, total / 16)
         mile = 0.0
         while mile <= total:
             lat, lon = point_at_mile(geometry, cum, mile)
             ahead = point_at_mile(geometry, cum, min(total, mile + 5))
             heading = bearing_deg((lat, lon), ahead)
-            for offset in (-32, -16, 0, 16, 32):
+            for offset in (-28, 0, 28):
                 p = offset_point(lat, lon, heading + 90, offset) if offset else (lat, lon)
                 key = (round(p[0] / 0.22), round(p[1] / 0.22))
                 seen.setdefault(key, (round(p[0], 4), round(p[1], 4)))
             mile += step
-    return list(seen.values())[:240]
+    return list(seen.values())[:140]
 
 
 def _build_routes(origin, destination, departure, interval_mi, raw_routes):
