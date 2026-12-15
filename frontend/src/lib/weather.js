@@ -1,0 +1,82 @@
+/**
+ * Browser-side raw weather fetching (Open-Meteo). Public weather demos
+ * rate-limit shared hosting IPs; the reviewer's browser is not limited.
+ * Django still does every calculation: checkpoint ETAs, risk rules,
+ * ranking, heatmap levels and the departure scan.
+ */
+const API = "https://api.open-meteo.com/v1/forecast";
+
+function nearestIndex(times, when) {
+  let lo = 0, hi = times.length - 1;
+  if (when <= times[0]) return 0;
+  if (when >= times[hi]) return hi;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= when) lo = mid; else hi = mid;
+  }
+  return when - times[lo] <= times[hi] - when ? lo : hi;
+}
+
+function valuesAt(hourly, idx, full) {
+  const rain = (hourly.rain[idx] || 0) + (hourly.showers[idx] || 0);
+  const base = [hourly.wind_speed_10m[idx] || 0, rain, hourly.snowfall[idx] || 0];
+  return full
+    ? [...base, hourly.wind_gusts_10m[idx] || 0, hourly.temperature_2m[idx], hourly.weather_code[idx]]
+    : base;
+}
+
+async function fetchChunk(points, start, end) {
+  const params = new URLSearchParams({
+    latitude: points.map((p) => p.lat.toFixed(4)).join(","),
+    longitude: points.map((p) => p.lon.toFixed(4)).join(","),
+    hourly: "wind_speed_10m,wind_gusts_10m,rain,showers,snowfall,temperature_2m,weather_code",
+    wind_speed_unit: "mph",
+    precipitation_unit: "inch",
+    temperature_unit: "fahrenheit",
+    timezone: "UTC",
+    start_date: start,
+    end_date: end,
+  });
+  const res = await fetch(`${API}?${params}`);
+  if (!res.ok) throw new Error(`Weather service error (${res.status})`);
+  const data = await res.json();
+  const locations = Array.isArray(data) ? data : [data];
+  for (const loc of locations) {
+    const units = loc.hourly_units || {};
+    if (!["mp/h", "mph"].includes(units.wind_speed_10m) || units.rain !== "inch") {
+      throw new Error("Unexpected weather units from provider");
+    }
+  }
+  return locations;
+}
+
+/** prepared: /api/prepare response. Returns compact weather payload. */
+export async function fetchWeather(prepared) {
+  const departure = new Date(prepared.departure);
+  const start = new Date(departure.getTime() - 86400000).toISOString().slice(0, 10);
+  const end = new Date(departure.getTime() + 4 * 86400000).toISOString().slice(0, 10);
+  const points = [...prepared.checkpoints, ...prepared.grid];
+  const chunks = [];
+  for (let i = 0; i < points.length; i += 60) chunks.push(points.slice(i, i + 60));
+  const locations = (await Promise.all(chunks.map((c) => fetchChunk(c, start, end)))).flat();
+  if (locations.length !== points.length) throw new Error("Weather service returned unexpected data");
+
+  const series = locations.map((loc) => ({
+    times: loc.hourly.time.map((t) => new Date(`${t}Z`).getTime()),
+    hourly: loc.hourly,
+  }));
+
+  const checkpoints = prepared.checkpoints.map((cp, i) => {
+    const eta = new Date(cp.eta).getTime();
+    return prepared.offsets_h.map((offset) =>
+      valuesAt(series[i].hourly, nearestIndex(series[i].times, eta + offset * 3600000), true)
+    );
+  });
+  const grid = prepared.grid.map((_, j) => {
+    const s = series[prepared.checkpoints.length + j];
+    return Array.from({ length: 49 }, (_, hour) =>
+      valuesAt(s.hourly, nearestIndex(s.times, departure.getTime() + hour * 3600000), false)
+    );
+  });
+  return { checkpoints, grid };
+}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MapView from "./components/MapView.jsx";
 import PlaceInput from "./components/PlaceInput.jsx";
 import { getThreeRoutes } from "./lib/routing.js";
+import { fetchWeather } from "./lib/weather.js";
 import { RISK_COLORS, RISK_NAMES, fmtDateTime, fmtDuration, fmtTime, localInputValue } from "./lib/format.js";
 
 const PRESETS = [
@@ -44,13 +45,22 @@ export default function App() {
     setLoading(true); setFatal(""); setErrors({});
     try {
       const routes = await getThreeRoutes(o, d).catch(() => null);
+      let weather = null;
+      try {
+        const prepRes = await fetch("/api/prepare", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ origin: o, destination: d,
+            departure: new Date(departure).toISOString(), interval_mi: intervalMi, routes }),
+        });
+        if (prepRes.ok) weather = await fetchWeather(await prepRes.json());
+      } catch { weather = null; } // Django fetches weather itself as fallback
       const res = await fetch("/api/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           origin: o, destination: d,
           departure: new Date(departure).toISOString(),
-          load_lb: Number(loadLb), interval_mi: intervalMi, routes,
+          load_lb: Number(loadLb), interval_mi: intervalMi, routes, weather,
         }),
       });
       const data = await res.json();

@@ -18,7 +18,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from .services import clients
-from .services.planner import plan_trip
+from .services.planner import plan_trip, prepare_trip
 
 _cache: dict[str, tuple[float, dict]] = {}
 CACHE_TTL_S = 600
@@ -71,6 +71,31 @@ def _validate_place(value, field, errors):
         errors[field] = "Coordinates out of range."
         return None
     return {"label": str(value.get("label") or "Selected place"), "lat": lat, "lon": lon}
+
+
+def _validate_weather(value):
+    """Browser-fetched raw weather values (see planner.prepare_trip)."""
+    if not isinstance(value, dict):
+        return None
+    checkpoints, grid = value.get("checkpoints"), value.get("grid")
+    if not isinstance(checkpoints, list) or not isinstance(grid, list):
+        return None
+    if len(checkpoints) > 2000 or len(grid) > 300:
+        return None
+    try:
+        for offsets in checkpoints:
+            if len(offsets) != 6:
+                return None
+            for values in offsets:
+                [float(v) if v is not None else None for v in values[:6]]
+        for hourly in grid:
+            if len(hourly) != 49:
+                return None
+            for values in hourly:
+                [float(v) if v is not None else None for v in values[:3]]
+    except (TypeError, ValueError):
+        return None
+    return {"checkpoints": checkpoints, "grid": grid}
 
 
 def _validate_routes(value):
@@ -144,12 +169,13 @@ def plan(request):
             [origin, destination, departure.isoformat(), load_lb, interval], sort_keys=True
         ).encode()
     ).hexdigest()
-    if (hit := _cached(cache_key)) is not None:
+    if not body.get("weather") and (hit := _cached(cache_key)) is not None:
         return JsonResponse(hit)
 
     raw_routes = _validate_routes(body.get("routes"))
+    weather_payload = _validate_weather(body.get("weather"))
     try:
-        payload = plan_trip(origin, destination, departure, load_lb, float(interval), raw_routes=raw_routes)
+        payload = plan_trip(origin, destination, departure, load_lb, float(interval), raw_routes=raw_routes, weather_payload=weather_payload)
     except clients.UpstreamError as exc:
         return JsonResponse({"error": str(exc)}, status=502)
     _store(cache_key, payload)
@@ -165,3 +191,36 @@ def index(request):
         "Frontend not built yet. Run the Vite dev server, or build the frontend.",
         status=503,
     )
+
+
+@csrf_exempt
+@require_POST
+def prepare(request):
+    """Points the browser should fetch weather for (see planner.prepare_trip)."""
+    try:
+        body = json.loads(request.body or "{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Request body must be JSON."}, status=400)
+    errors = {}
+    origin = _validate_place(body.get("origin"), "origin", errors)
+    destination = _validate_place(body.get("destination"), "destination", errors)
+    try:
+        departure = datetime.fromisoformat(str(body.get("departure")).replace("Z", "+00:00"))
+        if departure.tzinfo is None:
+            departure = departure.replace(tzinfo=timezone.utc)
+        departure = departure.astimezone(timezone.utc)
+    except (TypeError, ValueError):
+        departure, errors["departure"] = None, "Departure must be a valid date and time."
+    interval = body.get("interval_mi", 25)
+    if interval not in (10, 25, 50):
+        errors["interval_mi"] = "Checkpoint interval must be 10, 25 or 50 miles."
+    if errors:
+        return JsonResponse({"errors": errors}, status=400)
+    try:
+        payload = prepare_trip(
+            origin, destination, departure, float(interval),
+            raw_routes=_validate_routes(body.get("routes")),
+        )
+    except clients.UpstreamError as exc:
+        return JsonResponse({"error": str(exc)}, status=502)
+    return JsonResponse(payload)

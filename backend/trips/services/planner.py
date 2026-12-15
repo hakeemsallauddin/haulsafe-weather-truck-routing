@@ -101,13 +101,11 @@ def _corridor_grid(routes_geometry) -> list[tuple[float, float]]:
     return list(seen.values())[:240]
 
 
-def plan_trip(origin, destination, departure: datetime, load_lb: float, interval_mi: float, raw_routes=None) -> dict:
+def _build_routes(origin, destination, departure, interval_mi, raw_routes):
     if not raw_routes:
         raw_routes = clients.get_three_routes(
             (origin["lat"], origin["lon"]), (destination["lat"], destination["lon"])
         )
-
-    # ---- checkpoints per route -------------------------------------------
     routes = []
     all_checkpoint_points: list[tuple[float, float]] = []
     for i, raw in enumerate(raw_routes):
@@ -139,21 +137,73 @@ def plan_trip(origin, destination, departure: datetime, load_lb: float, interval
             }
         )
 
-    # ---- one weather fetch for checkpoints + heatmap grid ----------------
     grid_points = _corridor_grid([r["_full_geometry"] for r in routes])
-    series = _fetch_series(all_checkpoint_points + grid_points, departure)
-    checkpoint_series = series[: len(all_checkpoint_points)]
-    grid_series = series[len(all_checkpoint_points) :]
+    return routes, all_checkpoint_points, grid_points
+
+
+def prepare_trip(origin, destination, departure, interval_mi, raw_routes=None) -> dict:
+    """Checkpoint + corridor-grid points the browser fetches weather for.
+
+    Public weather/routing demos rate-limit shared hosting IPs, so the
+    reviewer's browser fetches raw weather and Django does every
+    calculation. Without browser weather, plan_trip fetches it itself.
+    """
+    routes, checkpoint_points, grid_points = _build_routes(
+        origin, destination, departure, interval_mi, raw_routes
+    )
+    flat = [cp for route in routes for cp in route["_checkpoints"]]
+    return {
+        "departure": departure.isoformat(),
+        "offsets_h": DEPARTURE_OFFSETS_H,
+        "checkpoints": [
+            {"lat": cp["lat"], "lon": cp["lon"], "eta": cp["eta"].isoformat()} for cp in flat
+        ],
+        "grid": [{"lat": lat, "lon": lon} for lat, lon in grid_points],
+    }
+
+
+def _payload_weather(values):
+    wind, rain, snow = values[0], values[1], values[2]
+    return {
+        "wind_mph": round(float(wind or 0), 1),
+        "gust_mph": round(float(values[3] or 0), 1) if len(values) > 3 else round(float(wind or 0), 1),
+        "rain_in_hr": round(float(rain or 0), 3),
+        "snow_in_hr": round(float(snow or 0), 3),
+        "temp_f": values[4] if len(values) > 4 else None,
+        "weather_code": values[5] if len(values) > 5 else None,
+    }
+
+
+def plan_trip(origin, destination, departure: datetime, load_lb: float, interval_mi: float, raw_routes=None, weather_payload=None) -> dict:
+    routes, all_checkpoint_points, grid_points = _build_routes(
+        origin, destination, departure, interval_mi, raw_routes
+    )
+    if weather_payload:
+        checkpoint_series = grid_series = None
+    else:
+        series = _fetch_series(all_checkpoint_points + grid_points, departure)
+        checkpoint_series = series[: len(all_checkpoint_points)]
+        grid_series = series[len(all_checkpoint_points) :]
 
     # ---- risk per checkpoint (weather at the truck's ETA) -----------------
     cursor = 0
     for route in routes:
         for cp in route["_checkpoints"]:
-            weather = _weather_at(checkpoint_series[cursor], cp["eta"])
-            cp["_series"] = checkpoint_series[cursor]
+            if weather_payload:
+                offsets = weather_payload["checkpoints"][cursor]
+                cp["_offset_weather"] = [_payload_weather(v) for v in offsets]
+                weather = cp["_offset_weather"][0]
+                nearest = cp["eta"].replace(minute=0, second=0, microsecond=0)
+                if cp["eta"].minute >= 30:
+                    nearest += timedelta(hours=1)
+                cp["forecast_hour"] = nearest.isoformat()
+                cp["weather"] = weather
+            else:
+                weather = _weather_at(checkpoint_series[cursor], cp["eta"])
+                cp["_series"] = checkpoint_series[cursor]
+                cp["weather"] = {k: v for k, v in weather.items() if k != "time"}
+                cp["forecast_hour"] = weather["time"].isoformat()
             cursor += 1
-            cp["weather"] = {k: v for k, v in weather.items() if k != "time"}
-            cp["forecast_hour"] = weather["time"].isoformat()
             cp["risk"] = classify(
                 weather["wind_mph"], weather["rain_in_hr"], weather["snow_in_hr"], load_lb
             )
@@ -167,13 +217,22 @@ def plan_trip(origin, destination, departure: datetime, load_lb: float, interval
 
     # ---- heatmap: risk level for every grid point, hours 0..48 ------------
     heatmap = []
-    for (lat, lon), s in zip(grid_points, grid_series):
-        levels, winds = [], []
-        for hour in range(49):
-            w = _weather_at(s, departure + timedelta(hours=hour))
-            levels.append(classify(w["wind_mph"], w["rain_in_hr"], w["snow_in_hr"], load_lb)["level"])
-            winds.append(w["wind_mph"])
-        heatmap.append({"lat": lat, "lon": lon, "levels": levels, "wind_mph": winds})
+    if weather_payload:
+        for (lat, lon), hourly in zip(grid_points, weather_payload["grid"]):
+            levels, winds = [], []
+            for values in hourly[:49]:
+                w = _payload_weather(values)
+                levels.append(classify(w["wind_mph"], w["rain_in_hr"], w["snow_in_hr"], load_lb)["level"])
+                winds.append(w["wind_mph"])
+            heatmap.append({"lat": lat, "lon": lon, "levels": levels, "wind_mph": winds})
+    else:
+        for (lat, lon), s in zip(grid_points, grid_series):
+            levels, winds = [], []
+            for hour in range(49):
+                w = _weather_at(s, departure + timedelta(hours=hour))
+                levels.append(classify(w["wind_mph"], w["rain_in_hr"], w["snow_in_hr"], load_lb)["level"])
+                winds.append(w["wind_mph"])
+            heatmap.append({"lat": lat, "lon": lon, "levels": levels, "wind_mph": winds})
 
     # ---- shape the response ------------------------------------------------
     for route in routes:
@@ -213,7 +272,10 @@ def _departure_scan(routes, departure: datetime, load_lb: float) -> dict:
         for offset_h in DEPARTURE_OFFSETS_H:
             scored = []
             for cp in route["_checkpoints"]:
-                w = _weather_at(cp["_series"], cp["eta"] + timedelta(hours=offset_h))
+                if "_offset_weather" in cp:
+                    w = cp["_offset_weather"][DEPARTURE_OFFSETS_H.index(offset_h)]
+                else:
+                    w = _weather_at(cp["_series"], cp["eta"] + timedelta(hours=offset_h))
                 scored.append(
                     {
                         "mile": cp["mile"],
