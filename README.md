@@ -19,7 +19,7 @@ checkpoint**, **load weight**, and **travel time**.
 | Risk from the provided table + load rules | `backend/trips/services/risk.py` — the threshold table verbatim, with boundary unit tests |
 | Recommend best route | Fewest No-Travel miles → fewest Severe miles → fewest High miles → lowest average risk → shortest travel time, with a plain-English explanation of which criterion decided it |
 | Map with routes, checkpoints, risk, ETAs, summaries | Leaflet map: selected route coloured segment-by-segment by risk, checkpoint markers with popups, route cards with miles-by-risk bars |
-| Weather heatmap + 0–48 h slider | Corridor grid (~240 points) with risk precomputed for all 49 hours server-side; slider + play button scrub locally with zero refetch; a truck marker shows where you'd be at that hour |
+| Weather heatmap + 0–48 h slider | Corridor grid (~110 points) with risk precomputed for all 49 hours server-side; slider + play button scrub locally with zero refetch; a truck marker shows where you'd be at that hour |
 | Bonus: "Should you wait?" | Departure scan re-scores every route at +2/4/6/8/12 h using the same fetched weather and recommends delaying when it is safer |
 
 ## Architecture
@@ -33,7 +33,7 @@ backend/    Django 5.2 — serves the API and the built frontend (WhiteNoise)
     risk.py      threshold table + load rules (pure functions, boundary-tested)
     scoring.py   miles-by-risk summaries + lexicographic recommendation
     planner.py   orchestration: routes → checkpoints → weather-at-ETA → heatmap → departure scan
-  trips/tests/   24 tests: every threshold boundary, load rules, ranking order
+  trips/tests/   25 tests: every threshold boundary, load rules, ranking order
 Dockerfile  multi-stage: Node builds React, Python serves everything (one service)
 render.yaml one-click free-tier deploy with health check
 ```
@@ -43,7 +43,7 @@ render.yaml one-click free-tier deploy with health check
 rate-limit shared hosting IPs) and sent to Django, which does all weather,
 risk and recommendation logic server-side; Django can also fetch routes
 itself for API-only use. Weather for every checkpoint and heatmap point is
-fetched in chunked, parallel, multi-location requests — a Chicago→Denver plan (137 checkpoints + 240 heatmap points × 49
+fetched in chunked, parallel, multi-location requests — a Chicago→Denver plan (checkpoints + ~110 heatmap points × 49
 hours) completes in ~5 s and is cached briefly server-side.
 
 ## Logic decisions worth noting
@@ -63,7 +63,9 @@ hours) completes in ~5 s and is cached briefly server-side.
 - **Miles by risk** attribute each segment to its starting checkpoint, so
   the miles always sum exactly to the route distance. Average risk is
   mileage-weighted (Low 0 … No Travel 4).
-- **No-Travel gate:** the brief's ordering starts at Severe miles; a route
+- **No-Travel gate:** the brief's ordering starts at Severe miles; routes
+  containing No-Travel sections are treated as unsafe and excluded from
+  normal recommendation whenever a safe alternative exists — a route
   containing No-Travel miles is ranked behind any route without them
   first (you must not drive it), then the brief's exact order applies.
   If every route is blocked, the app says so and suggests delaying.
@@ -95,7 +97,7 @@ Or production-style in one service: `docker build -t haulsafe . && docker run -p
 cd backend && python manage.py test trips
 ```
 
-24 tests cover every wind/rain/snow threshold boundary, all three load
+25 tests cover every wind/rain/snow threshold boundary, all three load
 rules (including exactly-30,000/40,000 lb edge cases), the full
 recommendation ordering, and miles-by-risk accounting.
 

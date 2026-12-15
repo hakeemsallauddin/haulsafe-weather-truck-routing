@@ -177,7 +177,7 @@ export default function App() {
 
         <div className="field">
           <label htmlFor="load">Load weight — <strong>{Number(loadLb).toLocaleString()} lb</strong></label>
-          <input id="load" type="range" min="0" max="60000" step="1000" value={loadLb}
+          <input id="load" type="range" min="0" max="80000" step="1000" value={loadLb}
             onChange={(e) => setLoadLb(e.target.value)} />
           <div className="load-notes">
             <span className={loadLb > 30000 ? "active" : ""}>&gt;30k: 45–54 mph wind → No Travel</span>

@@ -134,7 +134,7 @@ def get_three_routes(origin, destination) -> list[dict]:
         mid = ((origin[0] + destination[0]) / 2, (origin[1] + destination[1]) / 2)
         heading = bearing_deg(origin, destination)
         # Offset grows with trip length so short trips stay sensible.
-        for side, frac in ((90, 0.18), (-90, 0.18), (90, 0.32), (-90, 0.32)):
+        for side, frac in ((90, 0.14), (-90, 0.14), (90, 0.24), (-90, 0.24), (90, 0.38), (-90, 0.38), (90, 0.55), (-90, 0.55)):
             if len(routes) >= 3:
                 break
             via = offset_point(mid[0], mid[1], heading + side, max(8.0, direct_mi * frac))

@@ -29,6 +29,10 @@ def _parse_hour(value: str) -> datetime:
 def _weather_at(series: dict, when: datetime) -> dict:
     """Weather at the forecast hour nearest to ``when`` (UTC)."""
     times = series["times"]
+    if when < times[0] - timedelta(minutes=30) or when > times[-1] + timedelta(minutes=30):
+        raise clients.UpstreamError(
+            "Forecast does not cover part of this trip — choose a departure within the next 3 days."
+        )
     # Binary search nearest hour.
     lo, hi = 0, len(times) - 1
     if when <= times[0]:
@@ -259,6 +263,15 @@ def plan_trip(origin, destination, departure: datetime, load_lb: float, interval
         "load_lb": load_lb,
         "interval_mi": interval_mi,
         "routes": routes,
+        "warnings": (
+            []
+            if len(routes) >= 3
+            else [
+                f"Routing provider could only produce {len(routes)} genuinely distinct "
+                "route(s) for this trip despite forced alternative corridors — "
+                "showing what exists rather than duplicating a route."
+            ]
+        ),
         "recommendation": recommendation,
         "departure_scan": departure_scan,
         "heatmap": heatmap,

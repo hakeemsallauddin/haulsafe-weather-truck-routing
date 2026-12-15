@@ -73,7 +73,7 @@ export async function getThreeRoutes(origin, destination) {
     const direct = haversineMi(origin, destination);
     const mid = { lat: (origin.lat + destination.lat) / 2, lon: (origin.lon + destination.lon) / 2 };
     const heading = bearingDeg(origin, destination);
-    for (const [side, frac] of [[90, 0.18], [-90, 0.18], [90, 0.32], [-90, 0.32]]) {
+    for (const [side, frac] of [[90, 0.14], [-90, 0.14], [90, 0.24], [-90, 0.24], [90, 0.38], [-90, 0.38], [90, 0.55], [-90, 0.55]]) {
       if (routes.length >= 3) break;
       const via = offsetPoint(mid, heading + side, Math.max(8, direct * frac));
       try {

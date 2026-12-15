@@ -75,6 +75,20 @@ export default function MapView({ plan, selectedId, hour, showHeat, showCheckpoi
           .on("click", () => onSelectRoute(route.id))
           .bindTooltip(`${route.name} — click to inspect`)
           .addTo(group);
+        if (showCheckpoints) {
+          for (const cp of route.checkpoints) {
+            L.circleMarker([cp.lat, cp.lon], {
+              radius: 3.5, color: "#0f172a", weight: 1,
+              fillColor: RISK_COLORS[cp.risk.level], fillOpacity: 0.9,
+            })
+              .bindPopup(
+                `<strong>${route.name} · Mile ${cp.mile.toFixed(0)} — ${cp.risk.level_name}</strong><br/>` +
+                `ETA ${fmtTime(cp.eta)}<br/>` +
+                `Wind ${cp.weather.wind_mph.toFixed(0)} mph · Rain ${cp.weather.rain_in_hr.toFixed(2)} in/hr · Snow ${cp.weather.snow_in_hr.toFixed(2)} in/hr<br/>` +
+                `<em>${cp.risk.reason}</em>`)
+              .addTo(group);
+          }
+        }
         continue;
       }
       // Risk-coloured segments: each checkpoint colours the miles to the next.

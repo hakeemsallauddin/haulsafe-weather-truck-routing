@@ -118,3 +118,22 @@ class PlannerTests(SimpleTestCase):
         scan = plan["departure_scan"]
         self.assertTrue(scan["improves_by_waiting"])
         self.assertGreater(scan["best"]["offset_h"], 0)
+
+
+class ForecastCoverageTests(SimpleTestCase):
+    def test_eta_outside_forecast_coverage_errors_not_clamps(self):
+        from datetime import datetime, timedelta, timezone
+        from trips.services import clients
+        from trips.services.planner import _weather_at
+
+        start = datetime(2026, 12, 15, tzinfo=timezone.utc)
+        series = {
+            "times": [start + timedelta(hours=i) for i in range(24)],
+            "hourly": {
+                k: [0.0] * 24
+                for k in ("wind_speed_10m", "wind_gusts_10m", "rain", "showers",
+                          "snowfall", "temperature_2m", "weather_code")
+            },
+        }
+        with self.assertRaises(clients.UpstreamError):
+            _weather_at(series, start + timedelta(days=3))

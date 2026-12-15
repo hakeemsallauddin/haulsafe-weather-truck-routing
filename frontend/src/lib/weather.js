@@ -8,6 +8,10 @@ const API = "https://api.open-meteo.com/v1/forecast";
 const cellCache = new Map();
 
 function nearestIndex(times, when) {
+  // Outside forecast coverage: error, never silently reuse an endpoint hour.
+  if (when < times[0] - 1800000 || when > times[times.length - 1] + 1800000) {
+    throw new Error("Forecast does not cover part of this trip — choose a departure within the next 3 days.");
+  }
   let lo = 0, hi = times.length - 1;
   if (when <= times[0]) return 0;
   if (when >= times[hi]) return hi;
