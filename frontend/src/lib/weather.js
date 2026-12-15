@@ -66,15 +66,28 @@ export async function fetchWeather(prepared) {
   const start = new Date(departure.getTime() - 86400000).toISOString().slice(0, 10);
   const end = new Date(departure.getTime() + 4 * 86400000).toISOString().slice(0, 10);
   const points = [...prepared.checkpoints, ...prepared.grid];
+  // Dedupe points that fall in the same forecast-model cell (~0.05°):
+  // at 10-mile sampling this cuts weather requests by more than half.
+  const unique = new Map();
+  const indexOf = points.map((p) => {
+    const key = `${p.lat.toFixed(2)},${p.lon.toFixed(2)}`;
+    if (!unique.has(key)) unique.set(key, unique.size);
+    return unique.get(key);
+  });
+  const uniquePoints = [...unique.keys()].map((key) => {
+    const [lat, lon] = key.split(",").map(Number);
+    return { lat, lon };
+  });
   const chunks = [];
-  for (let i = 0; i < points.length; i += 60) chunks.push(points.slice(i, i + 60));
+  for (let i = 0; i < uniquePoints.length; i += 100) chunks.push(uniquePoints.slice(i, i + 100));
   const locations = (await Promise.all(chunks.map((c) => fetchChunk(c, start, end)))).flat();
-  if (locations.length !== points.length) throw new Error("Weather service returned unexpected data");
+  if (locations.length !== uniquePoints.length) throw new Error("Weather service returned unexpected data");
 
-  const series = locations.map((loc) => ({
+  const uniqueSeries = locations.map((loc) => ({
     times: loc.hourly.time.map((t) => new Date(`${t}Z`).getTime()),
     hourly: loc.hourly,
   }));
+  const series = indexOf.map((i) => uniqueSeries[i]);
 
   const checkpoints = prepared.checkpoints.map((cp, i) => {
     const eta = new Date(cp.eta).getTime();

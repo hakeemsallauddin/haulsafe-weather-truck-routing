@@ -35,6 +35,8 @@ export default function App() {
   const [errors, setErrors] = useState({});
   const [fatal, setFatal] = useState("");
   const firstRun = useRef(true);
+  const routesCache = useRef(new Map());
+  const runId = useRef(0);
 
   const runPlan = useCallback(async (o = origin, d = destination) => {
     if (!o || !d) {
@@ -43,8 +45,14 @@ export default function App() {
       return;
     }
     setLoading(true); setFatal(""); setErrors({});
+    const myRun = ++runId.current;
     try {
-      const routes = await getThreeRoutes(o, d).catch(() => null);
+      const cacheKey = `${o.lat},${o.lon}->${d.lat},${d.lon}`;
+      let routes = routesCache.current.get(cacheKey);
+      if (!routes) {
+        routes = await getThreeRoutes(o, d).catch(() => null);
+        if (routes) routesCache.current.set(cacheKey, routes);
+      }
       let weather = null;
       try {
         const prepRes = await fetch("/api/prepare", {
@@ -64,6 +72,7 @@ export default function App() {
         }),
       });
       const data = await res.json();
+      if (myRun !== runId.current) return; // superseded by a newer plan
       if (!res.ok) {
         if (data.errors) setErrors(data.errors);
         else setFatal(data.error || "Planning failed. Please try again.");
@@ -73,9 +82,11 @@ export default function App() {
       setSelectedId(data.recommendation.route_id);
       setHour(0);
     } catch {
-      setFatal("Could not reach the server. It may be waking up — try again in a few seconds.");
+      if (myRun === runId.current) {
+        setFatal("Could not reach the server. It may be waking up — try again in a few seconds.");
+      }
     } finally {
-      setLoading(false);
+      if (myRun === runId.current) setLoading(false);
     }
   }, [origin, destination, departure, loadLb, intervalMi]);
 
