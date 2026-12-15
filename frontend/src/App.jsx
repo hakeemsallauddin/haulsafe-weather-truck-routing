@@ -83,6 +83,17 @@ export default function App() {
     if (firstRun.current) { firstRun.current = false; runPlan(PRESETS[0].origin, PRESETS[0].destination); }
   }, [runPlan]);
 
+  const settingsRef = useRef(null);
+  useEffect(() => {
+    // Changing load or checkpoint interval recalculates automatically.
+    const key = `${loadLb}|${intervalMi}`;
+    if (settingsRef.current === null) { settingsRef.current = key; return; }
+    if (settingsRef.current === key || !plan || loading) return;
+    settingsRef.current = key;
+    const t = setTimeout(() => runPlan(), 700);
+    return () => clearTimeout(t);
+  }, [loadLb, intervalMi, plan, loading, runPlan]);
+
   useEffect(() => {
     if (!playing) return;
     const t = setInterval(() => setHour((h) => (h >= 48 ? 0 : h + 1)), 450);
@@ -94,6 +105,13 @@ export default function App() {
     [plan, selectedId]
   );
   const sliderTime = plan ? new Date(new Date(plan.departure).getTime() + hour * 3600 * 1000) : null;
+  const corridorAtHour = useMemo(() => {
+    if (!plan) return null;
+    const counts = [0, 0, 0, 0, 0];
+    for (const p of plan.heatmap) counts[p.levels[hour]]++;
+    const worst = counts.map((c, i) => (c ? i : -1)).filter((i) => i >= 0).pop() ?? 0;
+    return { counts, worst };
+  }, [plan, hour]);
 
   const applyPreset = (p) => {
     setOrigin(p.origin); setDestination(p.destination);
@@ -236,7 +254,8 @@ export default function App() {
               </button>
               <div>
                 <strong>Forecast +{hour}h</strong>
-                <span>{sliderTime && fmtDateTime(sliderTime.toISOString())} · heatmap = corridor risk · 🚛 = truck position on {selected.name}</span>
+                <span>{sliderTime && fmtDateTime(sliderTime.toISOString())} · corridor worst: <b style={{ color: RISK_COLORS[corridorAtHour?.worst ?? 0] }}>{RISK_NAMES[corridorAtHour?.worst ?? 0]}</b>
+                {corridorAtHour && corridorAtHour.worst > 0 ? ` (${corridorAtHour.counts[corridorAtHour.worst]} of ${plan.heatmap.length} grid points)` : ""} · 🚛 = truck on {selected.name}</span>
               </div>
               <label className="toggle"><input type="checkbox" checked={showHeat} onChange={(e) => setShowHeat(e.target.checked)} /> Heatmap</label>
               <label className="toggle"><input type="checkbox" checked={showCheckpoints} onChange={(e) => setShowCheckpoints(e.target.checked)} /> Checkpoints</label>

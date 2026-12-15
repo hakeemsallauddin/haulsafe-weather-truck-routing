@@ -63,3 +63,16 @@ class LoadRuleTests(SimpleTestCase):
     def test_calm_is_low(self):
         result = classify(5, 0.01, 0, 45_000)
         self.assertEqual(result["level"], LOW)
+
+
+class SimultaneousHazardTests(SimpleTestCase):
+    def test_lower_hazard_never_overrides_higher(self):
+        # Severe wind + moderate rain + low snow -> Severe, driven by wind.
+        r = classify(50, 0.15, 0.2, 0)
+        self.assertEqual(r["level"], SEVERE)
+        # Low wind + No-Travel rain + severe snow -> No Travel.
+        r = classify(5, 1.5, 2.5, 0)
+        self.assertEqual(r["level"], NO_TRAVEL)
+        # Load-escalated wind beats high rain.
+        r = classify(50, 0.3, 0, 35_000)
+        self.assertEqual(r["level"], NO_TRAVEL)

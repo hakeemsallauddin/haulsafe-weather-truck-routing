@@ -71,7 +71,7 @@ export default function MapView({ plan, selectedId, hour, showHeat, showCheckpoi
       bounds.push(...route.geometry);
 
       if (!selected) {
-        L.polyline(route.geometry, { color: "#64748b", weight: 4, opacity: 0.65 })
+        L.polyline(route.geometry, { color: ["#2563eb", "#9333ea", "#0891b2"][route.id % 3], weight: 4, opacity: 0.75, dashArray: "8 6" })
           .on("click", () => onSelectRoute(route.id))
           .bindTooltip(`${route.name} — click to inspect`)
           .addTo(group);

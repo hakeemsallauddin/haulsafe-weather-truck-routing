@@ -18,8 +18,13 @@ function nearestIndex(times, when) {
 }
 
 function valuesAt(hourly, idx, full) {
-  const rain = (hourly.rain[idx] || 0) + (hourly.showers[idx] || 0);
-  const base = [hourly.wind_speed_10m[idx] || 0, rain, hourly.snowfall[idx] || 0];
+  // Missing data must surface as an error, never silently become "calm".
+  if (hourly.wind_speed_10m[idx] == null || hourly.rain[idx] == null ||
+      hourly.showers[idx] == null || hourly.snowfall[idx] == null) {
+    throw new Error("Weather data missing for part of this trip — please try again.");
+  }
+  const rain = hourly.rain[idx] + hourly.showers[idx];
+  const base = [hourly.wind_speed_10m[idx], rain, hourly.snowfall[idx]];
   return full
     ? [...base, hourly.wind_gusts_10m[idx] || 0, hourly.temperature_2m[idx], hourly.weather_code[idx]]
     : base;

@@ -79,3 +79,17 @@ class SummaryTests(SimpleTestCase):
         self.assertEqual(checkpoint_miles(103, 25), [0.0, 25, 50, 75, 100, 103])
         self.assertEqual(checkpoint_miles(50, 50), [0.0, 50])
         self.assertEqual(checkpoint_miles(8, 10), [0.0, 8])
+
+
+class AuditCaseTests(SimpleTestCase):
+    def test_shortest_route_highest_risk_loses_longest_lowest_wins(self):
+        short_dangerous = route(0, severe=80, high=50, avg=2.0, duration_s=3600, distance=300)
+        long_safe = route(1, severe=0, high=0, avg=0.1, duration_s=14400, distance=600)
+        self.assertEqual(recommend([short_dangerous, long_safe])["route_id"], 1)
+
+    def test_weighted_score_trap_lexicographic_wins(self):
+        # A weighted-score implementation could pick route 0 (lower average);
+        # the brief's ordering must pick route 1 (fewest Severe miles).
+        a = route(0, severe=10, high=0, avg=0.1, duration_s=3600)
+        b = route(1, severe=0, high=200, avg=1.9, duration_s=7200)
+        self.assertEqual(recommend([a, b])["route_id"], 1)

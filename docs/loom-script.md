@@ -47,7 +47,7 @@ first, travel time only as the last tie-breaker."
 - `planner.py` + `clients.py`: OSRM alternatives with forced via-point
   corridors when fewer than 3; Open-Meteo batched multi-location weather;
   units requested in mph/inches and verified from the response.
-- Tests: 21 tests, every threshold boundary + load-rule edges
+- Tests: 24 tests, every threshold boundary + load-rule edges
   (exactly 30,000 lb is not "over 30,000"). Run/show `manage.py test`.
 - Frontend: React + Leaflet, custom canvas heat layer, one Django service
   serves API + built frontend via Docker.

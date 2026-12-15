@@ -44,13 +44,15 @@ def _weather_at(series: dict, when: datetime) -> dict:
                 hi = mid
         idx = lo if (when - times[lo]) <= (times[hi] - when) else hi
     h = series["hourly"]
-    rain = (h["rain"][idx] or 0) + (h["showers"][idx] or 0)
+    if any(h[k][idx] is None for k in ("wind_speed_10m", "rain", "showers", "snowfall")):
+        raise clients.UpstreamError("Weather data missing for part of this trip — please try again.")
+    rain = h["rain"][idx] + h["showers"][idx]
     return {
         "time": times[idx],
-        "wind_mph": round(h["wind_speed_10m"][idx] or 0, 1),
+        "wind_mph": round(h["wind_speed_10m"][idx], 1),
         "gust_mph": round(h["wind_gusts_10m"][idx] or 0, 1),
         "rain_in_hr": round(rain, 3),
-        "snow_in_hr": round(h["snowfall"][idx] or 0, 3),
+        "snow_in_hr": round(h["snowfall"][idx], 3),
         "temp_f": round(h["temperature_2m"][idx], 0) if h["temperature_2m"][idx] is not None else None,
         "weather_code": h["weather_code"][idx],
     }
