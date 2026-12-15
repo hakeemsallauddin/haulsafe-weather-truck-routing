@@ -50,8 +50,9 @@ def _get_json(url: str):
             if attempt >= 1:
                 break
             time.sleep(1.0)
+    detail = f" (HTTP {last_exc.code})" if hasattr(last_exc, "code") else ""
     raise UpstreamError(
-        "A map/weather service is busy right now (rate limit). Please try again in a few seconds."
+        f"A map/weather service is busy right now{detail}. Please try again in a few seconds."
     ) from last_exc
 
 
