@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: haulsafe-truck-routing
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
