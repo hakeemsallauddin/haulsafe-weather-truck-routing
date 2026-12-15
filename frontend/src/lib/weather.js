@@ -30,11 +30,11 @@ function valuesAt(hourly, idx, full) {
     : base;
 }
 
-async function fetchChunk(points, start, end) {
+async function fetchChunk(points, start, end, light = false) {
   const params = new URLSearchParams({
     latitude: points.map((p) => p.lat.toFixed(4)).join(","),
     longitude: points.map((p) => p.lon.toFixed(4)).join(","),
-    hourly: "wind_speed_10m,wind_gusts_10m,rain,showers,snowfall,temperature_2m,weather_code",
+    hourly: light ? "wind_speed_10m,rain,showers,snowfall" : "wind_speed_10m,wind_gusts_10m,rain,showers,snowfall,temperature_2m,weather_code",
     wind_speed_unit: "mph",
     precipitation_unit: "inch",
     temperature_unit: "fahrenheit",
@@ -63,8 +63,8 @@ async function fetchChunk(points, start, end) {
 /** prepared: /api/prepare response. Returns compact weather payload. */
 export async function fetchWeather(prepared) {
   const departure = new Date(prepared.departure);
-  const start = new Date(departure.getTime() - 86400000).toISOString().slice(0, 10);
-  const end = new Date(departure.getTime() + 4 * 86400000).toISOString().slice(0, 10);
+  const start = departure.toISOString().slice(0, 10);
+  const end = new Date(departure.getTime() + 3 * 86400000).toISOString().slice(0, 10);
   const points = [...prepared.checkpoints, ...prepared.grid];
   // Dedupe points that fall in the same forecast-model cell (~0.05°):
   // at 10-mile sampling this cuts weather requests by more than half.
@@ -80,7 +80,12 @@ export async function fetchWeather(prepared) {
   });
   const chunks = [];
   for (let i = 0; i < uniquePoints.length; i += 100) chunks.push(uniquePoints.slice(i, i + 100));
-  const locations = (await Promise.all(chunks.map((c) => fetchChunk(c, start, end)))).flat();
+  // Two at a time: parallel bursts trip the free API's rate limit (429).
+  const locations = [];
+  for (let i = 0; i < chunks.length; i += 2) {
+    const batch = await Promise.all(chunks.slice(i, i + 2).map((c) => fetchChunk(c, start, end)));
+    locations.push(...batch.flat());
+  }
   if (locations.length !== uniquePoints.length) throw new Error("Weather service returned unexpected data");
 
   const uniqueSeries = locations.map((loc) => ({

@@ -36,6 +36,7 @@ export default function App() {
   const [fatal, setFatal] = useState("");
   const firstRun = useRef(true);
   const routesCache = useRef(new Map());
+  const weatherCache = useRef(new Map());
   const runId = useRef(0);
 
   const runPlan = useCallback(async (o = origin, d = destination) => {
@@ -53,14 +54,18 @@ export default function App() {
         routes = await getThreeRoutes(o, d).catch(() => null);
         if (routes) routesCache.current.set(cacheKey, routes);
       }
-      let weather = null;
+      const weatherKey = `${cacheKey}|${departure}|${intervalMi}`;
+      let weather = weatherCache.current.get(weatherKey) || null;
       try {
+        if (!weather) {
         const prepRes = await fetch("/api/prepare", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ origin: o, destination: d,
             departure: new Date(departure).toISOString(), interval_mi: intervalMi, routes }),
         });
         if (prepRes.ok) weather = await fetchWeather(await prepRes.json());
+        if (weather) weatherCache.current.set(weatherKey, weather);
+        }
       } catch { weather = null; } // Django fetches weather itself as fallback
       const res = await fetch("/api/plan", {
         method: "POST",
