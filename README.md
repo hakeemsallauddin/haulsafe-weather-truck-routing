@@ -39,9 +39,11 @@ render.yaml one-click free-tier deploy with health check
 ```
 
 **APIs (all free, no keys):** OSRM (routing), OpenStreetMap Nominatim
-(geocoding/autocomplete), Open-Meteo (hourly forecast). Weather for every
-checkpoint and heatmap point is fetched in chunked, parallel, multi-location
-requests — a Chicago→Denver plan (137 checkpoints + 240 heatmap points × 49
+(geocoding/autocomplete), Open-Meteo (hourly forecast). Routes/geocoding are fetched from the reviewer's browser (public demo APIs
+rate-limit shared hosting IPs) and sent to Django, which does all weather,
+risk and recommendation logic server-side; Django can also fetch routes
+itself for API-only use. Weather for every checkpoint and heatmap point is
+fetched in chunked, parallel, multi-location requests — a Chicago→Denver plan (137 checkpoints + 240 heatmap points × 49
 hours) completes in ~5 s and is cached briefly server-side.
 
 ## Logic decisions worth noting

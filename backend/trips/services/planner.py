@@ -101,16 +101,17 @@ def _corridor_grid(routes_geometry) -> list[tuple[float, float]]:
     return list(seen.values())[:240]
 
 
-def plan_trip(origin, destination, departure: datetime, load_lb: float, interval_mi: float) -> dict:
-    raw_routes = clients.get_three_routes(
-        (origin["lat"], origin["lon"]), (destination["lat"], destination["lon"])
-    )
+def plan_trip(origin, destination, departure: datetime, load_lb: float, interval_mi: float, raw_routes=None) -> dict:
+    if not raw_routes:
+        raw_routes = clients.get_three_routes(
+            (origin["lat"], origin["lon"]), (destination["lat"], destination["lon"])
+        )
 
     # ---- checkpoints per route -------------------------------------------
     routes = []
     all_checkpoint_points: list[tuple[float, float]] = []
     for i, raw in enumerate(raw_routes):
-        geometry = raw["geometry"]
+        geometry = [tuple(pt) for pt in raw["geometry"]]
         cum = cumulative_miles(geometry)
         total_mi = raw["distance_m"] / METERS_PER_MILE
         # Scale geometry miles to the router's distance so mile marks and

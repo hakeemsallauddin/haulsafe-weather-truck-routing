@@ -25,9 +25,24 @@ export default function PlaceInput({ label, value, onChange, placeholder, error 
     timer.current = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/geocode?q=${encodeURIComponent(next.trim())}`);
-        const data = await res.json();
-        setResults(data.results || []);
+        // Direct from the browser (hosting IPs get rate-limited by
+        // Nominatim); Django proxy remains as fallback.
+        let results = [];
+        try {
+          const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=${encodeURIComponent(next.trim())}`;
+          const items = await (await fetch(url)).json();
+          results = items.map((item) => {
+            const a = item.address || {};
+            const label = [item.name || a.city || a.town || a.village, a.state, a.country]
+              .filter(Boolean).join(", ") || item.display_name;
+            return { label, display_name: item.display_name, lat: Number(item.lat), lon: Number(item.lon) };
+          });
+        } catch { /* fall through to proxy */ }
+        if (!results.length) {
+          const res = await fetch(`/api/geocode?q=${encodeURIComponent(next.trim())}`);
+          results = (await res.json()).results || [];
+        }
+        setResults(results);
         setOpen(true);
       } catch {
         setResults([]);

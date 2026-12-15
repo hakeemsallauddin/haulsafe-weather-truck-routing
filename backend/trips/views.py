@@ -73,6 +73,28 @@ def _validate_place(value, field, errors):
     return {"label": str(value.get("label") or "Selected place"), "lat": lat, "lon": lon}
 
 
+def _validate_routes(value):
+    """Optional browser-fetched routes (hosting IPs get rate-limited by
+    public routing demos; the reviewer's browser does not)."""
+    if not isinstance(value, list) or not (1 <= len(value) <= 3):
+        return None
+    routes = []
+    for item in value:
+        try:
+            geometry = [(float(lat), float(lon)) for lat, lon in item["geometry"][:5000]]
+            distance_m = float(item["distance_m"])
+            duration_s = float(item["duration_s"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        if len(geometry) < 2 or distance_m <= 0 or duration_s <= 0:
+            return None
+        routes.append(
+            {"geometry": geometry, "distance_m": distance_m,
+             "duration_s": duration_s, "summary": str(item.get("summary", ""))[:120]}
+        )
+    return routes
+
+
 @csrf_exempt
 @require_POST
 def plan(request):
@@ -125,8 +147,9 @@ def plan(request):
     if (hit := _cached(cache_key)) is not None:
         return JsonResponse(hit)
 
+    raw_routes = _validate_routes(body.get("routes"))
     try:
-        payload = plan_trip(origin, destination, departure, load_lb, float(interval))
+        payload = plan_trip(origin, destination, departure, load_lb, float(interval), raw_routes=raw_routes)
     except clients.UpstreamError as exc:
         return JsonResponse({"error": str(exc)}, status=502)
     _store(cache_key, payload)
