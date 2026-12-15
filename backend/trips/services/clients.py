@@ -22,12 +22,37 @@ class UpstreamError(Exception):
 
 
 def _get_json(url: str):
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except Exception as exc:  # network, HTTP, JSON — all become one clear error
-        raise UpstreamError(f"Upstream request failed: {exc}") from exc
+    """GET JSON with retry/backoff on rate-limit (429) and transient 5xx.
+
+    Public demo APIs rate-limit shared hosting IPs; a short backoff turns
+    most of those into successes instead of user-facing errors.
+    """
+    import time
+    import urllib.error
+
+    last_exc = None
+    for attempt in range(4):
+        req = urllib.request.Request(
+            url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                break
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            delay = min(float(retry_after), 8.0) if retry_after and retry_after.isdigit() else 1.5 * (attempt + 1)
+            time.sleep(delay)
+        except Exception as exc:  # network / JSON — one retry, then clear error
+            last_exc = exc
+            if attempt >= 1:
+                break
+            time.sleep(1.0)
+    raise UpstreamError(
+        "A map/weather service is busy right now (rate limit). Please try again in a few seconds."
+    ) from last_exc
 
 
 # ---------------------------------------------------------------- geocoding

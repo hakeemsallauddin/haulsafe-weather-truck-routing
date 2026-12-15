@@ -4,7 +4,7 @@ A **React + Django** web app that helps a truck driver choose the safest of
 3 routes based on **weather at the truck's estimated arrival time at each
 checkpoint**, **load weight**, and **travel time**.
 
-- **Live app:** _link added after deployment_
+- **Live app:** https://haulsafe-truck-routing.onrender.com (free tier — first load may take ~1 min to wake)
 - **Walkthrough (Loom):** _link added after recording_
 
 ![HaulSafe screenshot](docs/screenshot.png)
