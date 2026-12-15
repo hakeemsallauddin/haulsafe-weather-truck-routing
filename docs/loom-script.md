@@ -14,8 +14,10 @@ first, travel time only as the last tie-breaker."
 ## 0:40–2:00 — Live demo, main flow
 - Show the form: autocomplete origin/destination, departure, load slider.
   Point at the load-rule hints lighting up above 30k / 40k lb.
-- Checkpoint interval 10/25/50 — switch to 10 mi and re-plan, show the
-  denser checkpoints; back to 25.
+- Checkpoint interval 10/25/50 — switch to 10 mi once (it auto-recalculates,
+  no Plan click needed), show the denser checkpoints; back to 25.
+- Load slider goes to 80,000 lb, matching backend validation; crossing
+  30,000 / 40,000 lb lights up the load-rule hints and auto-recalculates.
 - Recommendation banner: read the reason sentence. "It doesn't just pick
   a route, it explains which criterion decided it."
 - Route cards: distance, drive time, arrival, average risk, miles-by-risk
@@ -23,9 +25,12 @@ first, travel time only as the last tie-breaker."
 - Click a checkpoint marker: ETA, wind/gust, rain, snow, risk, and *why*.
 
 ## 2:00–3:30 — Map, heatmap, slider (the 40% UI part)
-- Selected route is coloured segment-by-segment by risk; other routes grey.
+- Selected route is coloured segment-by-segment by risk; the two alternates
+  are blue/purple dashed lines with smaller risk-coloured checkpoint
+  markers — click one to show its ETA/weather popup too.
 - Drag the 0–48 h slider: heatmap changes instantly because all 49 hours
-  are precomputed server-side — no refetch while dragging. Press play.
+  are precomputed — no refetch while dragging. Point at the
+  "corridor worst" label for that hour. Press play.
 - Truck marker moves along the route showing where you'd be at that hour.
 - Toggle heatmap/checkpoints off and on.
 - Try Miami → Orlando preset: here the fastest route is NOT recommended —
@@ -42,12 +47,19 @@ first, travel time only as the last tie-breaker."
 - `backend/trips/services/risk.py`: threshold table exactly as briefed,
   load rules, boundary convention (1.00 in/hr rain stays Severe because
   No Travel is >1.00).
-- `scoring.py`: miles-by-risk sums to route distance; lexicographic
-  ranking with No-Travel gate first, then the brief's order.
-- `planner.py` + `clients.py`: OSRM alternatives with forced via-point
-  corridors when fewer than 3; Open-Meteo batched multi-location weather;
-  units requested in mph/inches and verified from the response.
-- Tests: 24 tests, every threshold boundary + load-rule edges
+- `scoring.py`: miles-by-risk sums to route distance; ranking is
+  No-Travel gate first (routes with No Travel sections are treated as
+  unsafe and excluded from normal recommendation when a safe alternative
+  exists), then the brief's order: Severe miles, High miles, average
+  risk, travel time. Each tie-breaker has its own test.
+- `planner.py` + `clients.py`: OSRM alternatives plus 8 forced via-point
+  corridors when fewer than 3 distinct routes; if 3 genuinely cannot be
+  produced the app shows an explicit warning instead of fake duplicates.
+  Open-Meteo batched multi-location weather; units requested in
+  mph/inches and verified from the response. Missing weather or an ETA
+  outside forecast coverage errors clearly — never silently treated as
+  calm or clamped to the last forecast hour.
+- Tests: 25 tests, every threshold boundary + load-rule edges
   (exactly 30,000 lb is not "over 30,000"). Run/show `manage.py test`.
 - Frontend: React + Leaflet, custom canvas heat layer, one Django service
   serves API + built frontend via Docker.
