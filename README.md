@@ -33,7 +33,7 @@ backend/    Django 5.2 — serves the API and the built frontend (WhiteNoise)
     risk.py      threshold table + load rules (pure functions, boundary-tested)
     scoring.py   miles-by-risk summaries + lexicographic recommendation
     planner.py   orchestration: routes → checkpoints → weather-at-ETA → heatmap → departure scan
-  trips/tests/   16 tests: every threshold boundary, load rules, ranking order
+  trips/tests/   21 tests: every threshold boundary, load rules, ranking order
 Dockerfile  multi-stage: Node builds React, Python serves everything (one service)
 render.yaml one-click free-tier deploy with health check
 ```
@@ -93,7 +93,7 @@ Or production-style in one service: `docker build -t haulsafe . && docker run -p
 cd backend && python manage.py test trips
 ```
 
-16 tests cover every wind/rain/snow threshold boundary, all three load
+21 tests cover every wind/rain/snow threshold boundary, all three load
 rules (including exactly-30,000/40,000 lb edge cases), the full
 recommendation ordering, and miles-by-risk accounting.
 
