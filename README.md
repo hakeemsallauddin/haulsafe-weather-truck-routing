@@ -5,7 +5,7 @@ A **React + Django** web app that helps a truck driver choose the safest of
 checkpoint**, **load weight**, and **travel time**.
 
 - **Live app:** https://haulsafe-truck-routing.onrender.com (free tier — first load may take ~1 min to wake)
-- **Walkthrough (Loom):** _link added after recording_
+- **Walkthrough (Loom):** https://www.loom.com/share/ac5f46689aee42daa8fbaa6b05dbe392
 
 ![HaulSafe screenshot](docs/screenshot.png)
 
